@@ -10,6 +10,62 @@ interface Signatory {
   signedAt: string;
 }
 
+const LOCAL_STORAGE_KEY = 'intent_first_user_signatories_v1';
+
+const FALLBACK_PIONEERS: Signatory[] = [
+  {
+    id: 'sig-000',
+    name: 'Aniket Kumar',
+    role: 'Creator & Lead Author',
+    github: 'aniketkumar',
+    signedAt: '2026-11-15T10:00:00.000Z',
+  },
+];
+
+function normalizeGithubHandle(input: string): string {
+  return input
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?github\.com\//i, '')
+    .replace(/^github\.com\//i, '')
+    .replace(/^@+/, '')
+    .replace(/\/.*$/, '')
+    .trim();
+}
+
+function readLocalSignatories(): Signatory[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Signatory[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSignatory(entry: Signatory): void {
+  try {
+    const current = readLocalSignatories().filter(
+      (item) => item.github.toLowerCase() !== entry.github.toLowerCase(),
+    );
+    window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify([entry, ...current]));
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
+function mergeSignatories(primary: Signatory[], secondary: Signatory[]): Signatory[] {
+  const seen = new Set<string>();
+  const merged: Signatory[] = [];
+  for (const item of [...primary, ...secondary]) {
+    const key = item.github.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  return merged;
+}
+
 function formatSignedDate(iso: string): string {
   try {
     return new Intl.DateTimeFormat('en-US', {
@@ -38,6 +94,8 @@ export function SignatoryWall() {
 
   useEffect(() => {
     let active = true;
+    const localEntries = readLocalSignatories();
+
     async function loadSignatories() {
       try {
         const res = await fetch('/api/signatories');
@@ -52,11 +110,15 @@ export function SignatoryWall() {
           throw new Error(data.error || 'Failed to load signatories.');
         }
         if (active && Array.isArray(data.signatories)) {
-          setSignatories(data.signatories);
+          setSignatories(mergeSignatories(data.signatories, localEntries));
         }
       } catch (err) {
         if (active) {
-          setLoadError(err instanceof Error ? err.message : 'Unable to load signatories.');
+          if (localEntries.length > 0) {
+            setSignatories(mergeSignatories(localEntries, FALLBACK_PIONEERS));
+          } else {
+            setLoadError(err instanceof Error ? err.message : 'Unable to load signatories.');
+          }
         }
       } finally {
         if (active) {
@@ -83,12 +145,13 @@ export function SignatoryWall() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setSubmitError(null);
     setSubmitSuccess(null);
 
     const trimmedName = name.trim();
     const trimmedRole = role.trim();
-    const cleanGithub = github.trim().replace(/^@+/, '');
+    const cleanGithub = normalizeGithubHandle(github);
 
     if (trimmedName.length < 2) {
       setSubmitError('Please enter your full name (at least 2 characters).');
@@ -98,8 +161,8 @@ export function SignatoryWall() {
       setSubmitError('Please enter your role or title.');
       return;
     }
-    if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/.test(cleanGithub)) {
-      setSubmitError('Enter a valid GitHub username (letters, numbers, single hyphens).');
+    if (!/^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,37}[a-zA-Z0-9_])?$/.test(cleanGithub)) {
+      setSubmitError('Enter a valid GitHub handle (e.g. octocat or @octocat).');
       return;
     }
 
@@ -126,13 +189,15 @@ export function SignatoryWall() {
         return;
       }
 
-      setSignatories((prev) => [payload.signatory!, ...prev]);
+      const signed = payload.signatory;
+      writeLocalSignatory(signed);
+      setSignatories((prev) => mergeSignatories([signed], prev));
       setSearchQuery('');
       setName('');
       setRole('');
       setGithub('');
       setSubmitSuccess(
-        `Signed as ${payload.signatory.name} (@${payload.signatory.github}). Added to Manifesto Signatories.`,
+        `Signed as ${signed.name} (@${signed.github}). Added to Manifesto Signatories.`,
       );
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Network error submitting signature.');

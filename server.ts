@@ -99,27 +99,55 @@ const SEED_SIGNATORIES: Signatory[] = [
 ];
 
 let signatoryWriteLock: Promise<void> = Promise.resolve();
+let memorySignatories: Signatory[] | null = null;
+
+function normalizeGithubHandle(input: string): string {
+  return input
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?github\.com\//i, '')
+    .replace(/^github\.com\//i, '')
+    .replace(/^@+/, '')
+    .replace(/\/.*$/, '')
+    .trim();
+}
 
 async function ensureSignatoriesStore(): Promise<Signatory[]> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  if (memorySignatories && memorySignatories.length > 0) {
+    return memorySignatories;
+  }
+
   try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
     const raw = await fs.readFile(SIGNATORIES_PATH, 'utf-8');
     const parsed = JSON.parse(raw) as Signatory[];
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+      memorySignatories = parsed;
+      return memorySignatories;
     }
   } catch {
-    // Initialize with seed pioneers on first boot
+    // Initialize with seed pioneers on first boot or read-only filesystem
   }
-  await fs.writeFile(SIGNATORIES_PATH, JSON.stringify(SEED_SIGNATORIES, null, 2), 'utf-8');
-  return SEED_SIGNATORIES;
+
+  memorySignatories = [...SEED_SIGNATORIES];
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(SIGNATORIES_PATH, JSON.stringify(memorySignatories, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('Signatories file initialization skipped (using in-memory store):', err);
+  }
+  return memorySignatories;
 }
 
 async function saveSignatories(signatories: Signatory[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${SIGNATORIES_PATH}.${Date.now()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(signatories, null, 2), 'utf-8');
-  await fs.rename(tempPath, SIGNATORIES_PATH);
+  memorySignatories = signatories;
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    const tempPath = `${SIGNATORIES_PATH}.${Date.now()}.tmp`;
+    await fs.writeFile(tempPath, JSON.stringify(signatories, null, 2), 'utf-8');
+    await fs.rename(tempPath, SIGNATORIES_PATH);
+  } catch (err) {
+    console.warn('Signatories disk write failed (persisted in memory):', err);
+  }
 }
 
 function enqueueSignatoryWrite<T>(task: () => Promise<T>): Promise<T> {
@@ -248,7 +276,8 @@ async function startServer(): Promise<void> {
     try {
       const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
       const rawRole = typeof req.body?.role === 'string' ? req.body.role.trim() : '';
-      const rawGithub = typeof req.body?.github === 'string' ? req.body.github.trim().replace(/^@+/, '') : '';
+      const rawGithub =
+        typeof req.body?.github === 'string' ? normalizeGithubHandle(req.body.github) : '';
 
       if (rawName.length < 2 || rawName.length > 80) {
         res.status(400).json({ error: 'Please enter a valid name (2 to 80 characters).' });
@@ -258,8 +287,10 @@ async function startServer(): Promise<void> {
         res.status(400).json({ error: 'Please enter your engineering role (2 to 80 characters).' });
         return;
       }
-      if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/.test(rawGithub)) {
-        res.status(400).json({ error: 'Please enter a valid GitHub handle (letters, numbers, and single hyphens).' });
+      if (!/^[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,37}[a-zA-Z0-9_])?$/.test(rawGithub)) {
+        res.status(400).json({
+          error: 'Please enter a valid GitHub handle (e.g. octocat or @octocat).',
+        });
         return;
       }
 
