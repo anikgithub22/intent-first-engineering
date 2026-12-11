@@ -36,56 +36,56 @@ export const CORE_PRINCIPLES: Principle[] = [
     index: '01.',
     title: 'Intent is the Real Source Code',
     description:
-      'When synthesis is abundant, handwritten syntax becomes a compiled intermediate representation. Durable behavioral specifications, invariants, and domain constraints are the true primary source.',
+      'Specifications and guardrails endure; code is fast and regenerable. Durable behavioral contracts, invariants, and constraints become the true primary source.',
     replaces: 'Ephemeral Jira tickets and stale wikis',
   },
   {
     index: '02.',
     title: 'Eliminate the Estimation Theater',
     description:
-      'Story points, Fibonacci poker, and velocity burn-downs measure typing effort in a world where typing cost approaches zero. Replace sprint capacity rituals with continuous delivery of verified outcomes.',
+      'Replace story points with unambiguous edge cases and acceptance criteria. Stop debating typing velocity when synthesis happens in seconds.',
     replaces: 'Bi-weekly grooming and velocity points',
   },
   {
     index: '03.',
     title: 'Verification is the New Bottleneck',
     description:
-      'Generating code takes seconds; proving that it handles adversarial payloads, race conditions, and business invariants takes discipline. Invest engineering rigor in deterministic test suites and evaluation gates.',
+      'Protect deep human review and enforce automated security and mutation gates. Proving correctness under adversarial conditions is where rigor lives.',
     replaces: 'Manual end-of-sprint QA freezes',
   },
   {
     index: '04.',
     title: 'Shrink the Loop to Hours, Not Weeks',
     description:
-      'Batching requirements into 14-day sprints introduces artificial latency between customer signal and production learning. Ship atomic intent increments behind canary telemetry the same day.',
+      'Ship small verified increments daily behind feature flags. Eliminate 14-day batch delays between customer insight and live production learning.',
     replaces: 'Two-week release trains and demo Fridays',
   },
   {
     index: '05.',
     title: 'Collapse Handoffs into Full-Stack Ownership',
     description:
-      'Relay teams passing specs from PM to frontend to backend to QA create translation loss at every boundary. One engineer armed with clear intent owns the outcome from schema to live production.',
+      'Empower Product Engineers from user problem to live telemetry. Eliminate translation loss across disconnected PM, frontend, backend, and QA queues.',
     replaces: 'Multi-team ticket queues and siloed handoffs',
   },
   {
     index: '06.',
     title: 'Govern the Guardrails, Not Every Keystroke',
     description:
-      'Micromanaging formatting and boilerplate slows velocity without improving safety. Enforce cryptographic bounds, type contracts, PII isolation, and blast-radius limits at the system boundary.',
+      'Humans design boundaries and evaluation harnesses; agents execute inside them. Enforce cryptographic, type, and blast-radius policies at system edges.',
     replaces: 'Nitpicky style-only pull request reviews',
   },
   {
     index: '07.',
     title: 'Audit Prompts and Pipelines Alongside Code',
     description:
-      'Model instructions, evaluation datasets, and compiler schemas shape runtime behavior just as directly as application logic. Version, diff, and review them in Git under the same release controls.',
+      'Treat escaped bugs as spec or prompt blind spots and upgrade them continuously. Version compiler schemas, model instructions, and evals in Git.',
     replaces: 'Unversioned ad-hoc prompt copy-pasting',
   },
   {
     index: '08.',
     title: 'Measure Customer Impact, Never Raw Output',
     description:
-      'Lines of code generated or pull requests merged per week are vanity metrics that reward bloat. Evaluate engineering teams by reliability, defect escape rate, and real user problems solved.',
+      'Track Idea-to-Production Lead Time and Reliability, never lines of code. Evaluate teams on solved user problems and defect escape rate.',
     replaces: 'LOC counts and PR volume dashboards',
   },
 ];
@@ -98,12 +98,12 @@ export const COMPARISON_MODES: Record<'scrum' | 'intent', ComparisonModeData> = 
     primaryArtifact: 'Fragmented tickets & story-point estimates',
     bottleneck: 'Handoff latency, merge queues & manual QA freeze',
     summary:
-      'Designed when human typing was the scarcest resource. Engineers spend 40% of their cycle translating ambiguous tickets, defending estimates, and waiting on batch sprint demos.',
+      'Designed when human typing was the scarcest resource. Engineers spend 40% of their cycle translating ambiguous tickets, defending story points, and waiting on end-of-sprint demos.',
     stages: [
       {
         step: '01',
         title: 'Grooming & Story Points',
-        detail: 'Translate product ideas into Jira subtasks and debate Fibonacci estimates.',
+        detail: 'Translate product ideas into ticket factories and debate Fibonacci estimates.',
         duration: 'Days 1–2',
       },
       {
@@ -139,7 +139,7 @@ export const COMPARISON_MODES: Record<'scrum' | 'intent', ComparisonModeData> = 
     primaryArtifact: 'Versioned .intent.yaml contracts & verification gates',
     bottleneck: 'Specification clarity & adversarial edge-case coverage',
     summary:
-      'Engineered for the Gemini era where synthesis is instantaneous. Engineers author unambiguous intent contracts, compile hardened code with automated edge-case gates, and validate in live telemetry.',
+      'Engineered for the Gemini era where synthesis is instantaneous. Engineers author unambiguous .intent.yaml specs, pass automated verification gates, and monitor live telemetry.',
     stages: [
       {
         step: '01',
@@ -155,13 +155,13 @@ export const COMPARISON_MODES: Record<'scrum' | 'intent', ComparisonModeData> = 
       },
       {
         step: '03',
-        title: 'Automated Gate Execution',
-        detail: 'Run deterministic property tests, idempotency checks, and static policy gates.',
+        title: 'Automated Verification Gates',
+        detail: 'Run deterministic property tests, idempotency checks, and security gates.',
         duration: '00:12–00:18',
       },
       {
         step: '04',
-        title: 'Canary & Live Telemetry',
+        title: 'Feature Flag & Live Telemetry',
         detail: 'Promote verified artifact to progressive traffic with automated rollback bounds.',
         duration: '00:18–00:30',
       },
@@ -170,54 +170,59 @@ export const COMPARISON_MODES: Record<'scrum' | 'intent', ComparisonModeData> = 
       { dimension: 'Source of Truth', value: 'Executable .intent.yaml specs committed in Git' },
       { dimension: 'Verification Timing', value: 'Continuous pre-merge gates & adversarial audit' },
       { dimension: 'Change Cost', value: 'Edit 3 lines of spec, recompile and re-verify in seconds' },
-      { dimension: 'Telemetry Loop', value: 'Minutes from spec commit to canary observability' },
+      { dimension: 'Telemetry Loop', value: 'Minutes from spec commit to live telemetry' },
     ],
   },
 };
 
 export const SPEC_PRESETS: SpecPreset[] = [
   {
-    id: 'payment-webhook',
-    label: 'Payment Webhook Handler',
-    filename: 'payment-webhook.intent.yaml',
-    spec: `intent: real_time_payment_webhook_handler
+    id: 'upi-refund-webhook',
+    label: 'UPI Refund Webhook Handler',
+    filename: 'upi-refund-webhook.intent.yaml',
+    spec: `intent: real_time_upi_refund_webhook_handler
 version: 1.0
-owner: checkout-platform
+owner: payments-settlement-core
 
 problem_context:
   summary: >
-    Ingest asynchronous payment provider webhooks (payment.succeeded,
-    charge.refunded, dispute.created) at up to 2,500 req/s with strict
-    at-least-once idempotency and zero double-crediting of ledgers.
+    Ingest asynchronous NPCI / PSP UPI refund settlement webhooks
+    (refund.processed, refund.failed, refund.reversed) at up to 3,000 req/s
+    with strict at-least-once idempotency and zero double-refunding of merchant ledgers.
   runtime: node22_typescript
-  sla_latency_p99_ms: 85
+  sla_latency_p99_ms: 75
 
 input_contract:
   headers:
-    - x-webhook-signature: hmac_sha256_hex
-    - x-webhook-timestamp: unix_epoch_seconds
+    - x-upi-signature: hmac_sha256_hex
+    - x-upi-timestamp: unix_epoch_seconds
   payload:
-    event_id: string (uuid_v4)
-    type: enum [payment.succeeded, charge.refunded, dispute.created]
-    amount_cents: integer (> 0)
-    currency: iso_4217_uppercase
-    customer_id: string
+    refund_id: string (uuid_v4)
+    utr_number: string (12_digit_alphanumeric)
+    original_txn_id: string
+    status: enum [refund.processed, refund.failed, refund.reversed]
+    refund_amount_paise: integer (> 0)
+    currency: literal "INR"
+    vpa_hash: string (sha256_hex)
 
 security_guardrails:
   - Verify HMAC-SHA256 signature using constant-time timingSafeEqual over raw request bytes.
-  - Reject events whose timestamp skews more than 300 seconds from server UTC to block replay attacks.
-  - Enforce idempotency key lock on event_id with 24-hour TTL before mutating ledger state.
-  - Never log raw payment tokens, card metadata, or full webhook secrets in structured logs.
+  - Reject webhook timestamps skewed more than 300 seconds from server UTC to block replay attacks.
+  - Enforce atomic idempotency lock on refund_id + utr_number (24-hour TTL) before mutating ledger balances.
+  - Never log raw customer VPA strings, bank account identifiers, or webhook signing secrets.
+  - Enforce refund_amount_paise <= remaining_refundable_paise invariant inside ledger transaction.
 
 verification_gates:
   - gate: constant_time_signature_validation
-    expect: invalid or tampered signature returns HTTP 401 without querying database
+    expect: invalid or tampered x-upi-signature returns HTTP 401 before touching database
   - gate: replay_window_enforcement
-    expect: timestamp older than 300s returns HTTP 400 and records metric replay_rejected
+    expect: timestamp older than 300s returns HTTP 400 and increments replay_rejected counter
   - gate: concurrent_duplicate_delivery
-    expect: 10 parallel identical event_id deliveries result in exactly 1 ledger mutation
-  - gate: negative_or_zero_amount_rejection
-    expect: amount_cents <= 0 fails schema validation with HTTP 422`,
+    expect: 10 parallel identical refund_id deliveries result in exactly 1 ledger settlement entry
+  - gate: over_refund_prevention
+    expect: refund_amount_paise exceeding original transaction balance rejects with HTTP 409
+  - gate: zero_or_negative_paise_rejection
+    expect: refund_amount_paise <= 0 fails contract validation with HTTP 422`,
   },
   {
     id: 'tenant-rate-limiter',

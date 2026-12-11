@@ -50,6 +50,10 @@ export function HeroManifesto() {
               <span>Read the 8 Core Principles</span>
             </a>
           </div>
+
+          <p className="mt-5 inline-flex items-center rounded-sm border border-white/10 bg-[#111318] px-3 py-1.5 text-xs font-medium text-zinc-300">
+            Created by Aniket Kumar <span aria-hidden="true" className="mx-2 text-zinc-600">•</span> Open Standard for AI-Native Teams
+          </p>
         </div>
 
         {/* Interactive Scrum vs Intent-First Comparison Panel */}

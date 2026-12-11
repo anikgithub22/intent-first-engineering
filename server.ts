@@ -33,6 +33,13 @@ const SIGNATORIES_PATH = path.join(DATA_DIR, 'signatories.json');
 
 const SEED_SIGNATORIES: Signatory[] = [
   {
+    id: 'sig-000',
+    name: 'Aniket Kumar',
+    role: 'Creator & Lead Author',
+    github: 'aniketkumar',
+    signedAt: '2026-11-15T10:00:00.000Z',
+  },
+  {
     id: 'sig-001',
     name: 'Elena Rostova',
     role: 'Principal Systems Architect',
@@ -90,6 +97,8 @@ const SEED_SIGNATORIES: Signatory[] = [
   },
 ];
 
+let signatoryWriteLock: Promise<void> = Promise.resolve();
+
 async function ensureSignatoriesStore(): Promise<Signatory[]> {
   await fs.mkdir(DATA_DIR, { recursive: true });
   try {
@@ -107,9 +116,18 @@ async function ensureSignatoriesStore(): Promise<Signatory[]> {
 
 async function saveSignatories(signatories: Signatory[]): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${SIGNATORIES_PATH}.tmp`;
+  const tempPath = `${SIGNATORIES_PATH}.${Date.now()}.tmp`;
   await fs.writeFile(tempPath, JSON.stringify(signatories, null, 2), 'utf-8');
   await fs.rename(tempPath, SIGNATORIES_PATH);
+}
+
+function enqueueSignatoryWrite<T>(task: () => Promise<T>): Promise<T> {
+  const next = signatoryWriteLock.then(task, task);
+  signatoryWriteLock = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
 }
 
 function getGeminiClient(): GoogleGenAI {
@@ -125,6 +143,84 @@ function getGeminiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function isTransientGeminiError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return (
+    message.includes('503') ||
+    message.includes('UNAVAILABLE') ||
+    message.includes('500') ||
+    message.includes('INTERNAL') ||
+    message.includes('429') ||
+    message.includes('ECONNRESET') ||
+    message.includes('ETIMEDOUT') ||
+    message.includes('fetch failed')
+  );
+}
+
+function extractReadableGeminiError(err: unknown): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : String(err);
+
+  if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403')) {
+    return {
+      status: 403,
+      message: 'Gemini API key was rejected. Please verify GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
+    return {
+      status: 429,
+      message: 'Gemini API rate limit or quota reached. Please wait a moment and try again.',
+    };
+  }
+  if (raw.includes('503') || raw.includes('UNAVAILABLE')) {
+    return {
+      status: 503,
+      message: 'Gemini is temporarily experiencing high demand. Please click Compile with Gemini again in a moment.',
+    };
+  }
+
+  try {
+    const jsonStart = raw.indexOf('{');
+    if (jsonStart !== -1) {
+      const parsed = JSON.parse(raw.slice(jsonStart)) as { error?: { message?: string } };
+      if (parsed?.error?.message) {
+        return { status: 502, message: parsed.error.message };
+      }
+    }
+  } catch {
+    // Fall back to raw message below
+  }
+
+  return { status: 502, message: raw || 'Compilation failed.' };
+}
+
+function parseCompiledOutput(rawText: string): CompiledSpecOutput {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const parsed = JSON.parse(cleaned) as Partial<CompiledSpecOutput>;
+  if (
+    typeof parsed.implementation !== 'string' ||
+    typeof parsed.tests !== 'string' ||
+    typeof parsed.securityAudit !== 'string'
+  ) {
+    throw new Error('Compiler returned an incomplete structured payload.');
+  }
+  return {
+    implementation: parsed.implementation,
+    tests: parsed.tests,
+    securityAudit: parsed.securityAudit,
+    summary: typeof parsed.summary === 'string' ? parsed.summary : 'Compiled specification successfully.',
+    gatesChecked: Array.isArray(parsed.gatesChecked) ? parsed.gatesChecked : [],
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function startServer(): Promise<void> {
@@ -164,31 +260,38 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const existing = await ensureSignatoriesStore();
-      const duplicate = existing.find(
-        (entry) => entry.github.toLowerCase() === rawGithub.toLowerCase(),
-      );
-      if (duplicate) {
+      const result = await enqueueSignatoryWrite(async () => {
+        const existing = await ensureSignatoriesStore();
+        const duplicate = existing.find(
+          (entry) => entry.github.toLowerCase() === rawGithub.toLowerCase(),
+        );
+        if (duplicate) {
+          return { duplicate };
+        }
+
+        const newSignatory: Signatory = {
+          id: `sig-${Date.now().toString(36)}`,
+          name: rawName,
+          role: rawRole,
+          github: rawGithub,
+          signedAt: new Date().toISOString(),
+        };
+
+        const updated = [newSignatory, ...existing];
+        await saveSignatories(updated);
+        return { newSignatory, total: updated.length };
+      });
+
+      if ('duplicate' in result && result.duplicate) {
         res.status(409).json({
-          error: `@${duplicate.github} has already signed the Intent-First Manifesto.`,
+          error: `@${result.duplicate.github} has already signed the Intent-First Manifesto.`,
         });
         return;
       }
 
-      const newSignatory: Signatory = {
-        id: `sig-${Date.now().toString(36)}`,
-        name: rawName,
-        role: rawRole,
-        github: rawGithub,
-        signedAt: new Date().toISOString(),
-      };
-
-      const updated = [newSignatory, ...existing];
-      await saveSignatories(updated);
-
       res.status(201).json({
-        signatory: newSignatory,
-        total: updated.length,
+        signatory: result.newSignatory,
+        total: result.total,
       });
     } catch (err) {
       console.error('Failed to record signatory:', err);
@@ -228,82 +331,85 @@ async function startServer(): Promise<void> {
       'Keep code concise, realistic, and strictly aligned with the exact fields in the user specification.',
     ].join(' ');
 
-    try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Compile the following .intent.yaml specification:\n\n\`\`\`yaml\n${spec}\n\`\`\``,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            required: ['implementation', 'tests', 'securityAudit', 'summary', 'gatesChecked'],
-            properties: {
-              implementation: {
-                type: Type.STRING,
-                description: 'Production-ready TypeScript implementation satisfying the .intent.yaml spec.',
-              },
-              tests: {
-                type: Type.STRING,
-                description: 'Comprehensive Vitest edge-case test suite covering all verification gates and failure modes.',
-              },
-              securityAudit: {
-                type: Type.STRING,
-                description: 'Adversarial security audit detailing threat vectors, invariant verification, and hardening recommendations.',
-              },
-              summary: {
-                type: Type.STRING,
-                description: 'Concise 1-2 sentence architectural summary of compiled output.',
-              },
-              gatesChecked: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  required: ['gate', 'status', 'note'],
-                  properties: {
-                    gate: { type: Type.STRING },
-                    status: { type: Type.STRING },
-                    note: { type: Type.STRING },
+    const maxAttempts = 3;
+    let lastError: unknown = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `Compile the following .intent.yaml specification:\n\n\`\`\`yaml\n${spec}\n\`\`\``,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              required: ['implementation', 'tests', 'securityAudit', 'summary', 'gatesChecked'],
+              properties: {
+                implementation: {
+                  type: Type.STRING,
+                  description: 'Production-ready TypeScript implementation satisfying the .intent.yaml spec.',
+                },
+                tests: {
+                  type: Type.STRING,
+                  description: 'Comprehensive Vitest edge-case test suite covering all verification gates and failure modes.',
+                },
+                securityAudit: {
+                  type: Type.STRING,
+                  description: 'Adversarial security audit detailing threat vectors, invariant verification, and hardening recommendations.',
+                },
+                summary: {
+                  type: Type.STRING,
+                  description: 'Concise 1-2 sentence architectural summary of compiled output.',
+                },
+                gatesChecked: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    required: ['gate', 'status', 'note'],
+                    properties: {
+                      gate: { type: Type.STRING },
+                      status: { type: Type.STRING },
+                      note: { type: Type.STRING },
+                    },
                   },
                 },
               },
             },
           },
-        },
-      });
+        });
 
-      const rawText = (response.text ?? '').trim();
-      if (!rawText) {
-        res.status(502).json({ error: 'Gemini returned an empty compilation response. Please try again.' });
-        return;
-      }
+        const rawText = (response.text ?? '').trim();
+        if (!rawText) {
+          throw new Error('Gemini returned an empty compilation response.');
+        }
 
-      const parsed = JSON.parse(rawText) as CompiledSpecOutput;
-      res.json({
-        ...parsed,
-        compiledAt: new Date().toISOString(),
-        model: 'gemini-4-hydrogen',
-      });
-    } catch (err: unknown) {
-      console.error('Gemini compile error:', err);
-      const message = err instanceof Error ? err.message : 'Compilation failed.';
-      if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED') || message.includes('403')) {
-        res.status(403).json({
-          error: 'Gemini API key was rejected. Please verify GEMINI_API_KEY in Settings > Secrets.',
+        const parsed = parseCompiledOutput(rawText);
+        res.json({
+          ...parsed,
+          compiledAt: new Date().toISOString(),
+          model: 'gemini-4-hydrogen',
         });
         return;
+      } catch (err: unknown) {
+        lastError = err;
+        console.error(`Gemini compile attempt ${attempt}/${maxAttempts} failed:`, err);
+        if (attempt < maxAttempts && isTransientGeminiError(err)) {
+          await sleep(1000 * attempt + Math.floor(Math.random() * 250));
+          continue;
+        }
+        break;
       }
-      if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
-        res.status(429).json({
-          error: 'Gemini API rate limit or quota reached. Please wait a moment and try again.',
-        });
-        return;
-      }
-      res.status(502).json({
-        error: `Compiler error: ${message}`,
-      });
     }
+
+    const mapped = extractReadableGeminiError(lastError);
+    res.status(mapped.status).json({ error: mapped.message });
+  });
+
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
+    const message = err instanceof Error ? err.message : 'Invalid API request.';
+    res.status(400).json({ error: message });
   });
 
   if (process.env.NODE_ENV !== 'production') {

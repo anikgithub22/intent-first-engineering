@@ -1,5 +1,12 @@
 [
   {
+    "id": "sig-000",
+    "name": "Aniket Kumar",
+    "role": "Creator & Lead Author",
+    "github": "aniketkumar",
+    "signedAt": "2026-11-15T10:00:00.000Z"
+  },
+  {
     "id": "sig-001",
     "name": "Elena Rostova",
     "role": "Principal Systems Architect",

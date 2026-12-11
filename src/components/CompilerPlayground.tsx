@@ -43,6 +43,7 @@ export function CompilerPlayground() {
   const [compileError, setCompileError] = useState<string | null>(null);
   const [result, setResult] = useState<CompileResult | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const [copiedYaml, setCopiedYaml] = useState<boolean>(false);
 
   const activePreset = useMemo(
     () => SPEC_PRESETS.find((p) => p.id === selectedPresetId) ?? SPEC_PRESETS[0],
@@ -69,14 +70,25 @@ export function CompilerPlayground() {
     setIsCompiling(true);
     setCompileError(null);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 90000);
+
     try {
       const response = await fetch('/api/compile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ spec: specText }),
+        signal: controller.signal,
       });
 
-      const payload = (await response.json()) as Partial<CompileResult> & { error?: string };
+      const rawBody = await response.text();
+      let payload: (Partial<CompileResult> & { error?: string }) = {};
+      try {
+        payload = JSON.parse(rawBody) as Partial<CompileResult> & { error?: string };
+      } catch {
+        // Non-JSON proxy or server response
+      }
+
       if (!response.ok) {
         setCompileError(payload.error || `Compilation failed with status ${response.status}.`);
         return;
@@ -89,9 +101,14 @@ export function CompilerPlayground() {
 
       setResult(payload as CompileResult);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Network error reaching compiler endpoint.';
-      setCompileError(msg);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setCompileError('Compilation request timed out after 90 seconds. Please try again.');
+      } else {
+        const msg = err instanceof Error ? err.message : 'Network error reaching compiler endpoint.';
+        setCompileError(msg);
+      }
     } finally {
+      clearTimeout(timeoutId);
       setIsCompiling(false);
     }
   };
@@ -107,6 +124,17 @@ export function CompilerPlayground() {
       await navigator.clipboard.writeText(activeOutputText);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard fallback omitted in restricted frames
+    }
+  };
+
+  const handleCopyYaml = async () => {
+    if (!specText) return;
+    try {
+      await navigator.clipboard.writeText(specText);
+      setCopiedYaml(true);
+      setTimeout(() => setCopiedYaml(false), 1800);
     } catch {
       // Clipboard fallback omitted in restricted frames
     }
@@ -165,15 +193,36 @@ export function CompilerPlayground() {
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={handleReset}
-                title="Reset specification to preset default"
-                className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200 transition-colors whitespace-nowrap shrink-0"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyYaml}
+                  title="Copy .intent.yaml specification"
+                  className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200 transition-colors whitespace-nowrap shrink-0"
+                >
+                  {copiedYaml ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                      <span className="text-emerald-400">Copied YAML</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copy YAML</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  title="Reset specification to preset default"
+                  className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
             </div>
 
             <div className="relative flex flex-1 bg-[#0B0C10]">

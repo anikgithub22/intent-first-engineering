@@ -41,7 +41,13 @@ export function SignatoryWall() {
     async function loadSignatories() {
       try {
         const res = await fetch('/api/signatories');
-        const data = (await res.json()) as { signatories?: Signatory[]; error?: string };
+        const raw = await res.text();
+        let data: { signatories?: Signatory[]; error?: string } = {};
+        try {
+          data = JSON.parse(raw) as { signatories?: Signatory[]; error?: string };
+        } catch {
+          throw new Error('Server returned an unexpected response while loading signatories.');
+        }
         if (!res.ok) {
           throw new Error(data.error || 'Failed to load signatories.');
         }
@@ -108,7 +114,13 @@ export function SignatoryWall() {
           github: cleanGithub,
         }),
       });
-      const payload = (await res.json()) as { signatory?: Signatory; error?: string };
+      const raw = await res.text();
+      let payload: { signatory?: Signatory; error?: string } = {};
+      try {
+        payload = JSON.parse(raw) as { signatory?: Signatory; error?: string };
+      } catch {
+        // Non-JSON error response
+      }
       if (!res.ok || !payload.signatory) {
         setSubmitError(payload.error || 'Could not record signature.');
         return;
