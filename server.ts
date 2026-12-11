@@ -154,6 +154,7 @@ function isTransientGeminiError(err: unknown): boolean {
     message.includes('500') ||
     message.includes('INTERNAL') ||
     message.includes('429') ||
+    message.includes('TIMEOUT') ||
     message.includes('ECONNRESET') ||
     message.includes('ETIMEDOUT') ||
     message.includes('fetch failed')
@@ -324,26 +325,36 @@ async function startServer(): Promise<void> {
 
     const systemInstruction = [
       'You are the Intent-First Reference Compiler (intentc).',
-      'Your task is to compile a declarative .intent.yaml specification into:',
-      '1. implementation: Clean, idiomatic, production-ready TypeScript code (no placeholder comments or TODOs) that strictly enforces every functional invariant, idempotency guarantee, error boundary, and security guardrail defined in the specification.',
-      '2. tests: A thorough Vitest edge-case test suite (import { describe, it, expect, vi } from "vitest") verifying happy paths, malformed inputs, replay attacks, signature verification failures, timeout/concurrency bounds, and every verification_gate.',
-      '3. securityAudit: An adversarial security audit formatted in clean plain-text/Markdown sections analyzing attack vectors (cryptographic timing side-channels, replay windows, payload tampering, injection, denial of service), explicit guardrail coverage, and residual operational recommendations.',
+      'Your task is to compile a declarative .intent.yaml specification into concise, crisp artifacts:',
+      '1. implementation: Clean, idiomatic, production-ready TypeScript (~60-90 lines, no placeholder comments or TODOs) enforcing every invariant, idempotency lock, error boundary, and security guardrail in the spec.',
+      '2. tests: Focused Vitest edge-case test suite (import { describe, it, expect, vi } from "vitest", ~50-75 lines) verifying malformed inputs, replay attacks, signature verification failures, concurrency/idempotency bounds, and every verification_gate.',
+      '3. securityAudit: Concise adversarial security audit (~180-250 words in clean Markdown sections) covering attack vectors (timing side-channels, replay windows, payload tampering, over-refund/exhaustion, PII leakage), guardrail coverage, and operational notes.',
       '4. summary: A concise 1-2 sentence technical summary of the compiled module and verification coverage.',
-      '5. gatesChecked: Each verification gate or guardrail from the spec mapped to PASS or NEEDS_REVIEW with a concrete 1-sentence justification.',
-      'Keep code concise, realistic, and strictly aligned with the exact fields in the user specification.',
+      '5. gatesChecked: Each verification_gate from the spec mapped to PASS or NEEDS_REVIEW with a concrete 1-sentence justification.',
+      'Keep all output crisp, accurate, and strictly aligned with the fields in the user specification.',
     ].join(' ');
 
-    const maxAttempts = 3;
+    const attempts: Array<{ model: string; timeoutMs: number; useThinkingLow: boolean }> = [
+      { model: 'gemini-4-hydrogen', timeoutMs: 16000, useThinkingLow: true },
+      { model: 'gemini-3.5-flash-lite', timeoutMs: 25000, useThinkingLow: false },
+      { model: 'gemini-3.5-flash-lite', timeoutMs: 25000, useThinkingLow: false },
+    ];
+
     let lastError: unknown = null;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    for (let i = 0; i < attempts.length; i += 1) {
+      const target = attempts[i];
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
       try {
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        const generatePromise = ai.models.generateContent({
+          model: target.model,
           contents: `Compile the following .intent.yaml specification:\n\n\`\`\`yaml\n${spec}\n\`\`\``,
           config: {
             systemInstruction,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            ...(target.useThinkingLow
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -382,6 +393,13 @@ async function startServer(): Promise<void> {
           },
         });
 
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`TIMEOUT: ${target.model} exceeded ${target.timeoutMs}ms`));
+          }, target.timeoutMs);
+        });
+
+        const response = await Promise.race([generatePromise, timeoutPromise]);
         const rawText = (response.text ?? '').trim();
         if (!rawText) {
           throw new Error('Gemini returned an empty compilation response.');
@@ -391,17 +409,24 @@ async function startServer(): Promise<void> {
         res.json({
           ...parsed,
           compiledAt: new Date().toISOString(),
-          model: 'gemini-4-hydrogen',
+          model: target.model,
         });
         return;
       } catch (err: unknown) {
         lastError = err;
-        console.error(`Gemini compile attempt ${attempt}/${maxAttempts} failed:`, err);
-        if (attempt < maxAttempts && isTransientGeminiError(err)) {
-          await sleep(1000 * attempt + Math.floor(Math.random() * 250));
+        console.error(
+          `Gemini compile attempt ${i + 1}/${attempts.length} (${target.model}) failed:`,
+          err,
+        );
+        if (i < attempts.length - 1 && isTransientGeminiError(err)) {
+          await sleep(400);
           continue;
         }
         break;
+      } finally {
+        if (timer) {
+          clearTimeout(timer);
+        }
       }
     }
 
