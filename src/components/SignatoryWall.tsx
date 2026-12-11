@@ -127,11 +127,12 @@ export function SignatoryWall() {
       }
 
       setSignatories((prev) => [payload.signatory!, ...prev]);
+      setSearchQuery('');
       setName('');
       setRole('');
       setGithub('');
       setSubmitSuccess(
-        `Signed as ${payload.signatory.name} (@${payload.signatory.github}). Added to Early Pioneers.`,
+        `Signed as ${payload.signatory.name} (@${payload.signatory.github}). Added to Manifesto Signatories.`,
       );
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Network error submitting signature.');
@@ -254,12 +255,12 @@ export function SignatoryWall() {
             </form>
           </div>
 
-          {/* Right Column: Early Pioneers Signatory List */}
+          {/* Right Column: Manifesto Signatories List */}
           <div className="lg:col-span-7">
             <div className="flex flex-col gap-3 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-baseline gap-2.5">
                 <h3 className="font-display text-lg font-semibold text-[#F4F5F7]">
-                  Early Pioneers
+                  Manifesto Signatories
                 </h3>
                 <span className="font-mono text-xs tabular-nums text-zinc-400">
                   {signatories.length} signed
@@ -324,7 +325,7 @@ export function SignatoryWall() {
                           {person.name}
                         </span>
                         <span aria-hidden="true" className="text-zinc-600">
-                          ·
+                          &mdash;
                         </span>
                         <span className="text-xs text-zinc-400">{person.role}</span>
                       </div>
