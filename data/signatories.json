@@ -1,0 +1,58 @@
+[
+  {
+    "id": "sig-001",
+    "name": "Elena Rostova",
+    "role": "Principal Systems Architect",
+    "github": "erostova",
+    "signedAt": "2026-11-18T14:22:00.000Z"
+  },
+  {
+    "id": "sig-002",
+    "name": "Marcus Vance",
+    "role": "VP of Platform Engineering",
+    "github": "mvance-dev",
+    "signedAt": "2026-11-19T09:15:00.000Z"
+  },
+  {
+    "id": "sig-003",
+    "name": "Kenji Takahashi",
+    "role": "Staff Security Engineer",
+    "github": "ktakahashi",
+    "signedAt": "2026-11-21T18:40:00.000Z"
+  },
+  {
+    "id": "sig-004",
+    "name": "Priya Nair",
+    "role": "Founder & Lead Maintainer",
+    "github": "priyanair",
+    "signedAt": "2026-11-24T11:05:00.000Z"
+  },
+  {
+    "id": "sig-005",
+    "name": "Henrik Lindqvist",
+    "role": "Distributed Infrastructure Lead",
+    "github": "hlindqvist",
+    "signedAt": "2026-11-28T16:52:00.000Z"
+  },
+  {
+    "id": "sig-006",
+    "name": "Camila Morales",
+    "role": "Head of Developer Experience",
+    "github": "cmorales-io",
+    "signedAt": "2026-12-02T08:30:00.000Z"
+  },
+  {
+    "id": "sig-007",
+    "name": "Devon Brooks",
+    "role": "Verification Tooling Engineer",
+    "github": "dbrooks-sys",
+    "signedAt": "2026-12-05T20:14:00.000Z"
+  },
+  {
+    "id": "sig-008",
+    "name": "Soraia Al-Mansoor",
+    "role": "Staff Product Engineer",
+    "github": "soraia-m",
+    "signedAt": "2026-12-08T13:47:00.000Z"
+  }
+]

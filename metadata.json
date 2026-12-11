@@ -1,0 +1,6 @@
+{
+  "name": "Intent-First Engineering",
+  "description": "Developer manifesto and live Gemini-powered .intent.yaml compiler playground for Intent-First Engineering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
